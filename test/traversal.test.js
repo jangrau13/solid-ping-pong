@@ -36,14 +36,20 @@ const server = http.createServer((req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/turtle' }).end(docs[req.url]);
 });
 
-test('feed and suggestions by link traversal', async (t) => {
+// Only localhost may be fetched, so the test never waits on the internet.
+const localOnly = (input, init) => (String(input.url ?? input).startsWith('http://localhost:') ? fetch(input, init) : Promise.resolve(new Response('', { status: 404 })));
+
+test('feed and suggestions by link traversal', { timeout: 30000 }, async (t) => {
   await new Promise((r) => server.listen(0, r));
-  t.after(() => server.close());
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
   const base = `http://localhost:${server.address().port}`;
   // The fake pods are written with root-relative IRIs: make them absolute for this server.
   for (const k of Object.keys(docs)) docs[k] = docs[k].replaceAll(' </', ` <${base}/`);
   const me = `${base}/alice/profile/card#me`;
-  const context = { sources: [me], lenient: true, fetch: skipMedia(fetch) };
+  const context = { sources: [me], lenient: true, fetch: skipMedia(localOnly) };
 
   const rows = [];
   await streamRows(new QueryEngine(), queries.feed(me), context, (r) => rows.push(r));

@@ -128,9 +128,14 @@ export async function streamRows(engine, query, context, onRow) {
   });
 }
 
-// Comunica also follows ldp:contains through friends' pods, which would download every video
-// file. This fetch wrapper drops non-RDF responses as soon as their headers arrive.
+// Comunica follows every IRI in a matching triple, including vocabulary IRIs such as
+// http://xmlns.com/foaf/0.1/name, whose servers are slow and make the feed wait. It also follows
+// ldp:contains through friends' pods, which would download every video file. This fetch wrapper
+// answers vocabulary IRIs right away and drops non-RDF responses as soon as their headers arrive.
+const VOCABULARIES = Object.values(NS).map((iri) => iri.replace(/#$/, ''));
 export const skipMedia = (fetchFn) => async (input, init) => {
+  const url = typeof input === 'string' ? input : input.url;
+  if (VOCABULARIES.some((v) => url.startsWith(v))) return new Response('', { status: 404, statusText: 'Vocabulary, skipped' });
   const res = await fetchFn(input, init);
   if (/^(video|audio|image)\/|octet-stream/.test(res.headers.get('content-type') || '')) {
     res.body?.cancel();
